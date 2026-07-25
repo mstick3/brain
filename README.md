@@ -6,11 +6,7 @@ Brain turns the things you watch and read — YouTube talks, podcasts, arXiv pap
 
 The second interface is a Telegram bot — the same commands from your phone, with voice messages in and out.
 
-<!--
-DEMO — add before publishing:
-![Morning digest delivered to Telegram](docs/demo.png)
-A screenshot of the digest in Telegram or a short GIF of `brain day` works best here.
--->
+![Adding a talk to the base, then asking a question — the answer cites the notes it came from](docs/demo.png)
 
 ## What it does
 
