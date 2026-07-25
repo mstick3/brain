@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from . import config
+from .messages import t
 
 _YT_ID_PATTERNS = [
     r"(?:youtube\.com/watch\?(?:.*&)?v=)([\w-]{11})",
@@ -103,8 +104,8 @@ def fetch_youtube_transcript(video_id: str) -> tuple[str, str, list[tuple[float,
     try:
         transcript = transcript_list.find_transcript(["ru", "en"])
     except NoTranscriptFound:
-        for t in transcript_list:
-            transcript = t
+        for candidate in transcript_list:  # не «t» — это имя занято функцией сообщений
+            transcript = candidate
             break
     if transcript is None:
         return None
@@ -180,9 +181,9 @@ def get_transcript(url: str, force_whisper: bool = False) -> dict:
             lang, text, _segments = result
             info.update({"language": lang, "transcript": text, "source": "subtitles"})
             return info
-        print("  Субтитров нет — переключаюсь на локальное распознавание (Whisper).", flush=True)
+        print(t("no_subtitles"), flush=True)
     elif not force_whisper and not video_id:
-        print("  Это не YouTube — скачиваю аудио и распознаю локально (Whisper).", flush=True)
+        print(t("not_youtube"), flush=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         audio = download_audio(info["url"], Path(tmp))

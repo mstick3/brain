@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 
 from . import config
+from .messages import t
 from .notes import all_notes, parse_note
 from .utils import chunk_text
 
@@ -105,7 +106,7 @@ def reindex_all() -> int:
     notes = all_notes()
     for note in notes:
         index_note(note, conn)
-        print(f"  проиндексировано: {note['path'].name}")
+        print(t("reindexed_note", name=note["path"].name))
     conn.close()
     return len(notes)
 

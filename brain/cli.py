@@ -19,6 +19,7 @@ def cmd_add(args) -> int:
     from . import config
     from .fetchers import FetchError
     from .ingest import add_video
+    from .messages import t
     from .tasks import read_profile
 
     config.require_api_key()
@@ -27,7 +28,7 @@ def cmd_add(args) -> int:
     if args.file:
         file_path = Path(args.file)
         if not file_path.exists():
-            print(f"Ошибка: файл {file_path} не найден.")
+            print(t("file_not_found", path=file_path))
             return 1
         urls.extend(
             line.strip()
@@ -35,7 +36,7 @@ def cmd_add(args) -> int:
             if line.strip() and not line.strip().startswith("#")
         )
     if not urls:
-        print("Укажите хотя бы одну ссылку: brain add <url> [<url>...] или brain add --file urls.txt")
+        print(t("add_usage"))
         return 1
 
     profile = read_profile()
@@ -45,14 +46,14 @@ def cmd_add(args) -> int:
         try:
             note_path = add_video(url, profile, force_whisper=args.whisper)
             if note_path is None:
-                print("  Уже есть в базе — пропускаю (удалите заметку из vault и выполните brain reindex, чтобы добавить заново).")
+                print(t("already_in_base"))
             else:
-                print(f"  Готово: {note_path}")
+                print(t("done_note", path=note_path))
         except FetchError as e:
-            print(f"  Ошибка: {e}")
+            print(t("add_error", error=e))
             failures += 1
         except Exception as e:
-            print(f"  Неожиданная ошибка: {type(e).__name__}: {e}")
+            print(t("add_unexpected_error", error=f"{type(e).__name__}: {e}"))
             failures += 1
     return 1 if failures == len(urls) else 0
 
@@ -96,16 +97,17 @@ def cmd_daily(args) -> int:
 
 def cmd_list(args) -> int:
     from .indexer import list_notes
+    from .messages import t
 
     rows = list_notes()
     if not rows:
-        print("База пуста. Добавьте первое видео: brain add <url>")
+        print(t("base_empty"))
         return 0
     for r in rows:
         date = (r["date_added"] or "")[:10]
         tags = f"  [{r['tags']}]" if r["tags"] else ""
         print(f"{date}  {r['title']}  — {r['channel']}{tags}")
-    print(f"\nВсего: {len(rows)}")
+    print("\n" + t("total_notes", count=len(rows)))
     return 0
 
 
@@ -528,9 +530,10 @@ def cmd_podcast(args) -> int:
 
 def cmd_reindex(args) -> int:
     from .indexer import reindex_all
+    from .messages import t
 
     n = reindex_all()
-    print(f"Индекс пересобран: {n} заметок.")
+    print(t("reindex_done", count=n))
     return 0
 
 

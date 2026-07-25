@@ -9,6 +9,11 @@ from .indexer import search
 from .notes import all_notes, note_date
 from .storage import write_json_atomic
 
+_CITE_LINE = {
+    "ru": '- Обязательно указывай источник: «(из видео "Название", канал X)», «(статья arXiv "Название")», «(обсуждение на HN)».',
+    "en": '- Always name the source: \'(from the video "Title", channel X)\', \'(arXiv paper "Title")\', \'(HN discussion)\'.',
+}
+
 _LANG_LINE = {
     "ru": "Отвечай на русском языке. Цитаты из материалов давай в оригинале, добавляя русский перевод в скобках, если оригинал не на русском.",
     "en": "Write your entire answer in English. Keep quotes in their original language, adding an English translation in parentheses if needed.",
@@ -24,7 +29,7 @@ ASK_SYSTEM = """Ты — ассистент личной базы знаний. 
 Правила:
 - {lang_line}
 - По делу, без воды.
-- Обязательно указывай источник: «(из видео "Название", канал X)», «(статья arXiv "Название")», «(обсуждение на HN)».
+{cite_line}
 - Если по вопросу есть И научные, И практические источники — опирайся на оба типа ЯВНО: «в статье X показано..., а практики на HN говорят...». Если наука и практика расходятся — покажи это прямо.
 - Если в базе нет ответа — честно скажи об этом, не выдумывай.
 - Если фрагменты из разных источников противоречат друг другу — отметь это."""
@@ -140,7 +145,7 @@ def ask(question: str) -> str:
         "<фрагменты_базы>\n" + "\n\n".join(context_parts) + "\n</фрагменты_базы>\n\n"
         f"Вопрос: {question}"
     )
-    system = ASK_SYSTEM.format(lang_line=_LANG_LINE[_lang()])
+    system = ASK_SYSTEM.format(lang_line=_LANG_LINE[_lang()], cite_line=_CITE_LINE[_lang()])
     return call_claude_text(system, user_content, max_tokens=3000, model=config.MODEL_SMART)
 
 
