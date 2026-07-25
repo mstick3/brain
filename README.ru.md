@@ -14,7 +14,7 @@ CLI-инструмент для Mac: собирает знания из виде
 ## Установка
 
 ```bash
-git clone <репозиторий> ~/brain && cd ~/brain
+git clone https://github.com/mstick3/brain.git ~/brain && cd ~/brain
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
 cp .env.example .env            # и вписать ANTHROPIC_API_KEY

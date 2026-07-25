@@ -23,7 +23,7 @@ A screenshot of the digest in Telegram or a short GIF of `brain day` works best 
 ## Quick start
 
 ```bash
-git clone https://github.com/<you>/brain.git ~/brain && cd ~/brain
+git clone https://github.com/mstick3/brain.git ~/brain && cd ~/brain
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
 
