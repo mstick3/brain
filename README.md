@@ -1,285 +1,191 @@
-# Brain — личный агент-мозг
+# Brain — your second brain, on your own machine
 
-CLI-инструмент для Mac: собирает знания из видео, подкастов, научных статей и блогов, делает структурированные конспекты, отвечает на вопросы по базе, генерирует идеи и черновики, ведёт план дня. Второй интерфейс — Telegram-бот: те же команды с телефона, голосом и кнопками.
+*[Русская версия](README.ru.md)*
 
-## Как это устроено
+Brain turns the things you watch and read — YouTube talks, podcasts, arXiv papers, Hacker News threads, engineering blogs — into a searchable knowledge base of Markdown notes, then works on top of it: a morning digest, ideas tied to *your* projects, a weekly reflection, a daily plan, and post drafts. It runs entirely on your machine: notes are plain files, the search index is local, and only the text you choose to analyze goes to the Claude API.
 
-- **База знаний** — обычные Markdown-файлы в `~/brain/vault/` (открывается как Obsidian-vault).
-- **Индекс** — SQLite (`~/brain/index.db`) с локальными эмбеддингами (`sentence-transformers`, русский + английский).
-- **Анализ** — Anthropic API, два уровня моделей (см. `brain model`): FAST `claude-sonnet-4-6` — массовое (батч-оценка кандидатов, разбор транскриптов и статей), SMART `claude-fable-5` — мыслительное (дайджест, идеи, reflect, dream, chat/ask, посты). Ключ читается из `~/brain/.env` (строка `ANTHROPIC_API_KEY=sk-ant-...`).
-- **Транскрипты** — субтитры YouTube, а если их нет (или платформа другая) — локальное распознавание через `faster-whisper` (модель `medium`, ~1.5 ГБ скачается при первом использовании).
+The second interface is a Telegram bot — the same commands from your phone, with voice messages in and out.
 
-## Установка
+<!--
+DEMO — add before publishing:
+![Morning digest delivered to Telegram](docs/demo.png)
+A screenshot of the digest in Telegram or a short GIF of `brain day` works best here.
+-->
+
+## What it does
+
+- **Ingests** — paste a link, get a structured note: summary, key theses, strong quotes with timestamps, and ideas that connect the material to your own projects. YouTube subtitles when available, local Whisper transcription when not.
+- **Scouts** — checks your channel subscriptions, searches YouTube by your topics, and pulls arXiv, Hacker News, RSS blogs, Reddit, and podcasts. Every candidate is scored 1–10 against your profile in a single batch call; 8+ is added automatically, 6–7 goes to a suggestions file, the rest is dropped.
+- **Answers** — semantic search over every note (local embeddings, Russian + English) plus a Claude answer that cites which material it came from. `ask` for one-off questions, `chat` for a conversation.
+- **Thinks** — a morning digest with ideas of the day, a weekly reflection across the whole base, a "dream" pass that proposes updates to your interest profile, a radar of topics worth commenting on, and a daily plan that pushes back when you skip fundamentals.
+- **Stays private** — your notes, profile, and state never leave the machine. Everything personal is gitignored; the code itself carries no personal data (see [Personalization](#personalization)).
+
+## Quick start
 
 ```bash
-git clone <репозиторий> ~/brain && cd ~/brain
+git clone https://github.com/<you>/brain.git ~/brain && cd ~/brain
 python3.12 -m venv .venv
 .venv/bin/pip install -e .
-cp .env.example .env            # и вписать ANTHROPIC_API_KEY
-cp profile.example.md profile.md # и заполнить своими словами — от этого зависит качество идей
+
+cp .env.example .env              # add your ANTHROPIC_API_KEY
+cp profile.example.md profile.md  # fill it in — output quality depends on it
+
+.venv/bin/brain add "https://www.youtube.com/watch?v=..."
+.venv/bin/brain ask "what did they say about agent memory?"
 ```
 
-Данные (заметки, профиль, состояние) лежат в `~/brain`. Другую папку можно задать переменной `BRAIN_HOME`:
-
-```bash
-export BRAIN_HOME="$HOME/Documents/brain-data"
-```
-
-Чтобы команда `brain` работала из любой папки, создан симлинк в `/opt/homebrew/bin/brain`. Если его нет:
+To call `brain` from anywhere:
 
 ```bash
 ln -sf ~/brain/.venv/bin/brain /opt/homebrew/bin/brain
 ```
 
-Также нужен `ffmpeg` (для Whisper-пути): `brew install ffmpeg`.
-
-## Команды
-
-### Добавить видео
+## Commands
 
 ```bash
-brain add "https://www.youtube.com/watch?v=XXXX"
-brain add "https://youtu.be/AAA" "https://youtu.be/BBB"   # несколько сразу
-brain add --file urls.txt                                  # список из файла (по ссылке на строку)
-brain add --whisper "https://youtu.be/XXXX"                # принудительно через Whisper
+# knowledge base
+brain add <url> [<url>...]        # add a video/podcast (--file urls.txt, --whisper)
+brain ask "question"              # semantic search + a cited answer
+brain chat                        # conversation with your base (--en for English practice)
+brain list                        # everything in the base
+brain reindex                     # rebuild the index after editing notes by hand
+
+# collecting
+brain follow <channel-url>        # subscribe to a YouTube channel
+brain follows / unfollow <query>
+brain topics add "ai agents"      # search topics for the scout
+brain discover                    # run the scout now
+brain sources                     # arXiv / HN / blogs / Reddit: list, add, remove, run
+brain podcast add <rss-url>       # podcast episodes, transcribed locally
+
+# thinking
+brain daily                       # morning digest (--force, --resend)
+brain ideas                       # ideas from the last 30 days (--all for everything)
+brain reflect                     # weekly reflection over the whole base
+brain dream                       # proposed profile updates (--apply to accept)
+brain radar                       # topics worth commenting on today
+brain post ["topic"]              # a post draft in your voice
+
+# secretary
+brain day                         # today's plan: one main result + 2-3 tasks
+brain task "text" / brain tasks   # add / show tasks
+brain draft "what you need"       # draft an email, message, or document outline
+
+# housekeeping
+brain model                       # model split and API spend per day
+brain lang ru|en                  # output language
+brain youtube connect [browser]   # use your YouTube cookies for gated videos
+brain telegram test|listen|status
 ```
 
-Что произойдёт: скачается транскрипт → Claude сделает конспект (суть, тезисы, цитаты с таймкодами, идеи лично для тебя) → заметка сохранится в `vault/` → попадёт в поисковый индекс.
+## Requirements
 
-### Спросить базу
+- macOS (the digest uses macOS notifications; the rest is portable) and Python 3.11+
+- An [Anthropic API key](https://console.anthropic.com/)
+- `ffmpeg` for the Whisper path: `brew install ffmpeg`
+- Optional: a Telegram bot, if you want the digest and the assistant on your phone
+
+Models are split in two tiers, configured in `brain/config.py`: a fast one for bulk work (scoring candidates, turning transcripts into notes) and a stronger one for thinking (digest, ideas, reflection, chat, posts). `brain model` shows the split, the prices, and what you have spent per day.
+
+The first Whisper run downloads a ~1.5 GB model, and the first search downloads a small local embedding model. Both are cached afterwards.
+
+## Configuration
+
+Data lives in `~/brain` by default. Point it elsewhere with `BRAIN_HOME`:
 
 ```bash
-brain ask "что говорили про агентов и будущее программирования?"
+export BRAIN_HOME="$HOME/Documents/brain-data"
 ```
 
-Семантический поиск по всем заметкам (top-8 фрагментов) + ответ Claude с указанием, из каких видео информация.
+`.env` holds the secrets:
 
-### Идеи для работы
+```ini
+ANTHROPIC_API_KEY=sk-ant-...
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+```
+
+### Language
+
+Brain was built Russian-first: the system prompts are written in Russian and the default output language is Russian, while transcripts and quotes are always kept in the original language of the source. `brain lang en` switches everything Brain writes for you — summaries, theses, ideas, answers, digests — to English. The two optional profile sections the code reads still use their Russian headings (`## Мой угол`, `## Приоритет сейчас`); translating the prompt layer is a welcome pull request.
+
+### Personalization
+
+`profile.md` is where *you* live: who you are, your projects, your goals, your blind spots, what you want out of ideas. It is attached to every request, and the quality of everything Brain produces depends on how honestly it is written. Start from `profile.example.md`.
+
+Two optional sections are read directly by the code — `## Мой угол` (your angle, used by the radar) and `## Приоритет сейчас` (your current priority, used by the daily plan). Leave them out and those prompts stay generic, deriving what they need from the rest of the profile. No personal detail is hardcoded in the source.
+
+### Telegram bot
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and put the token in `.env` as `TELEGRAM_BOT_TOKEN`.
+2. Press **Start** in your new bot, then run `python scripts/tg_get_chat_id.py` — it waits for your message and writes `TELEGRAM_CHAT_ID` into `.env`.
+3. Check it: `brain telegram test`.
+4. Run the listener: `brain telegram listen` (or install the launchd job below to keep it alive).
+
+The bot answers **only** the owner (`TELEGRAM_CHAT_ID`); anyone else gets a polite refusal. It gives you menu buttons (digest, ideas, ask, post, dream, day), adds any video link you send, transcribes voice messages locally and can answer with voice, closes tasks (`сделано 2`), and records 👍/👎 on ideas and posts so future suggestions drift toward what you actually like.
+
+### Scheduling (macOS launchd)
+
+Templates for all six jobs are in [`launchd/`](launchd/) — digest, scout, reflection, dream, weekly post draft, and the bot. Install them all:
 
 ```bash
-brain ideas          # по материалам за последние 30 дней
-brain ideas --all    # по всей базе
+for f in launchd/*.plist; do
+  name=$(basename "$f")
+  sed "s|__BRAIN_HOME__|$HOME/brain|g" "$f" > "$HOME/Library/LaunchAgents/$name"
+  launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/$name"
+done
 ```
 
-5–7 конкретных идей: пересечения услышанного с твоим профилем (`~/brain/profile.md` — заполни его, чем подробнее, тем точнее идеи).
+| Job | When | What |
+| --- | --- | --- |
+| `com.brain.daily` | daily 06:30 | subscriptions, sources, digest |
+| `com.brain.discover` | daily 12:00 | scout by topics |
+| `com.brain.reflect` | Sun 07:00 | weekly reflection |
+| `com.brain.dream` | Sun 07:30 | proposed profile updates |
+| `com.brain.post` | Fri 07:00 | weekly post draft |
+| `com.brain.telegram` | always | the bot (KeepAlive) |
 
-### Утренний дайджест
+## How it works
 
-```bash
-brain daily          # что нового + 2-3 идеи дня
-brain daily --force  # сформировать, даже если нового нет
+```
+link / feed → transcript or article text → Claude (analysis) → Markdown note in vault/
+                                                                      ↓
+                                        chunks + local embeddings → index.db (SQLite)
+                                                                      ↓
+                                  ask · chat · digest · ideas · reflect · dream · radar · day
 ```
 
-Порядок работы `daily`: сначала автосбор новых видео с подписок, затем сбор из источников (arXiv, Hacker News, блоги, Reddit, подкасты), потом синтез дайджеста. Дайджест сохраняется в `~/brain/digest/YYYY-MM-DD.md`, целиком уходит в Telegram, первая идея показывается уведомлением macOS. Если новых материалов нет — команда тихо завершается. Сбойный шаг (недоступные подписки или источник) не отменяет остальные.
-
-### Подписки на каналы (автосбор)
-
-```bash
-brain follow "https://www.youtube.com/@channel"      # подписаться на канал
-brain unfollow channel                               # отписаться (по ссылке, id или части названия)
-brain follows                                        # список подписок и очередь
-```
-
-При каждом `brain daily` агент сначала проверяет подписки: новые видео (от 3 минут до 4 часов, ещё не добавленные) автоматически прогоняются через конвейер добавления — максимум 5 за запуск, остальные встают в очередь `~/brain/queue.json` на следующий день. Подписки хранятся в `~/brain/follows.json`. Список новых видео берётся из RSS YouTube, а при его недоступности — через yt-dlp.
-
-### Разведчик (автопоиск ценных видео)
-
-```bash
-brain discover                          # найти, оценить и добавить лучших (вручную)
-brain topics                            # список поисковых тем
-brain topics add "nvidia gtc keynote"   # добавить тему
-brain topics remove "blockchain"        # удалить тему
-```
-
-Разведчик ищет свежие видео (за 7 дней, 10 мин – 4 ч) через yt-dlp по темам из `~/brain/topics.json`, оценивает всех кандидатов одним батч-запросом Claude по твоему профилю (главный критерий — релевантность: ИИ, агенты, технологии, стартапы, карьера; вне тем — оценка не выше 4). Оценка **8+** — автодобавление в базу, **6–7** — в `~/brain/suggestions.md` (глянь раз в неделю), остальное отброс. Виденные кандидаты — в `~/brain/seen.json`, повторно не оцениваются.
-
-Запускается сам каждый день в **12:00** (launchd `com.brain.discover`, лог `~/brain/.logs/discover.log`). Выключить: `launchctl bootout gui/$(id -u)/com.brain.discover`.
-
-**Тот же фильтр — для подписок:** в `brain daily` новые видео с подписанных каналов сначала проходят оценку релевантности; в базу попадают только **7+**, остальное — в `suggestions.md` с пометкой «с подписки» (так непрофильный эпизод любимого канала не засорит базу).
-
-**Общий лимит:** подписки + разведчик + статьи из источников добавляют суммарно не больше **8 материалов в день** (`MAX_ADDS_PER_DAY` в `brain/config.py`). В утреннем дайджесте есть раздел «Разведчик вчера нашёл».
-
-### Рефлексия и чат
-
-```bash
-brain reflect     # недельная мета-рефлексия над всей базой
-brain chat        # живой разговор с базой (REPL); выход: exit / выход / Ctrl-D
-brain chat --en   # сессия на английском (практика)
-```
-
-`reflect` перечитывает выжимки всех заметок (при базе >80 — map-reduce), пишет рефлексию в `vault/reflections/YYYY-MM-DD-reflection.md` (темы месяца, противоречия, тренды, незамеченное, выводы, «лично для меня») и индексирует её — `ask`/`chat` её находят. Запускается сам по воскресеньям в 07:00 (launchd `com.brain.reflect`); в понедельничном дайджесте — строка о свежей рефлексии.
-
-`chat` — советник по базе: помнит ход диалога, ищет по базе с учётом контекста, цитирует источники, честно говорит «в базе этого нет», задаёт уточняющие вопросы на размытые запросы.
-
-### Dream (сновидение)
-
-```bash
-brain dream           # проанализировать последние 20 заметок, предложить обновления профиля
-brain dream --apply   # применить последний dream к разделу «Интересы» профиля (с бэкапом)
-```
-
-Идея из доклада Anthropic (Lamis Mukta): фоновый процесс «переваривает» накопленный опыт и предлагает обновления долговременной памяти. `dream` берёт последние заметки, находит повторяющиеся темы, сдвиги в интересах и паттерны потребления, и пишет в `dreams/YYYY-MM-DD-dream.md`: наблюдения, изменения профиля списком «было → стало» и 3–5 тем-кандидатов для разведчика. Сам профиль он **не меняет** — только `--apply` заменяет раздел «Интересы» (старый профиль сохраняется в `dreams/profile-backup-*.md`; повторное применение того же сна блокируется). Запускается сам по воскресеньям в 07:30 (launchd `com.brain.dream`), выжимка приходит в Telegram.
-
-### Источники: arXiv, Hacker News, блоги, Reddit, подкасты
-
-```bash
-brain sources                                   # что подключено
-brain sources add <rss-url> --name "Имя"        # добавить блог/RSS
-brain sources remove <имя-или-url>              # удалить источник
-brain sources run                               # прогнать сбор вручную
-brain podcast add <rss-url> --name "Имя"        # подкаст (эпизоды идут через Whisper)
-brain podcast                                   # список подкастов
-brain podcast remove <имя-или-url>
-```
-
-Конвейер тот же, что у видео: кандидаты (arXiv по категориям, топ Hacker News от заданного score, RSS-блоги, Reddit, свежие эпизоды подкастов) → одна батч-оценка релевантности по профилю → **8+** сразу в базу, **6–7** в `suggestions.md`, остальное отброс. Для arXiv в заметке отдельно объясняется, что открыли и применимо ли это уже сейчас; для HN в тезисы попадают самые содержательные комментарии обсуждения. Недоступный источник пропускается, сбор не падает. Настройки — `~/brain/sources.json`.
-
-Ссылки из чужих лент проверяются перед скачиванием: только `http`/`https`, никаких локальных и внутрисетевых адресов, есть потолок размера ответа (см. `brain/net.py`).
-
-### Радар комментариев
-
-```bash
-brain radar
-```
-
-Темы дня для LinkedIn: по свежим материалам собираются обсуждаемые сюжеты с твоим углом. Приходит в Telegram; ответом «напиши коммент по теме 2» бот сгенерирует варианты комментария.
-
-### Секретарь: план дня, задачи, черновики
-
-```bash
-brain day                     # план дня: один главный результат + 2-3 задачи + бэклог
-brain task "текст задачи"     # добавить задачу
-brain tasks                   # активные задачи и бэклог
-brain draft "что нужно"       # черновик письма/сообщения/структуры документа
-```
-
-План строится из свежего дайджеста, незакрытых задач (с числом дней в висении) и разделов профиля (проекты, цели, ограничения). Логика намеренно дисциплинирующая: один главный результат, реалистичные оценки времени, идеи «10-го этажа» уходят в бэклог, а не в план. Задачи хранятся в `~/brain/tasks.md` (обычный Markdown, можно править руками). Закрыть задачу: `сделано 2` в Telegram.
-
-`draft` держит приватность: в текстах наружу не появляются детали основной работы; юридические запросы отдаются только структурой документа с пометкой «проверить с юристом».
-
-### YouTube-аккаунт (куки)
-
-```bash
-brain youtube status                    # подключён ли аккаунт, живы ли куки
-brain youtube connect chrome            # взять куки из браузера (chrome|safari|firefox|brave|edge)
-brain youtube off                       # отключить и удалить файл куки
-```
-
-Нужно, когда YouTube требует подтверждение «я не робот» или видео доступно только залогиненным. Куки лежат в `~/brain/.yt-cookies.txt`; протухли — просто повтори `connect`.
-
-### Расход на API
-
-```bash
-brain model    # раскладка FAST/SMART, цены и расход по дням за последнюю неделю
-```
-
-### Язык вывода
-
-```bash
-brain lang       # показать текущий язык
-brain lang en    # переключить на английский (для практики)
-brain lang ru    # вернуть русский
-```
-
-Правило: **транскрипты всегда хранятся на языке оригинала**, а всё, что агент пишет для тебя (суть, тезисы, идеи, ответы `ask`, дайджесты), — на языке вывода. Цитаты даются в оригинале с переводом в скобках. Настройка живёт в `~/brain/settings.json`.
-
-### Прочее
-
-```bash
-brain list       # список всего в базе (дата, название, канал, теги)
-brain reindex    # пересобрать индекс из vault (после ручного редактирования заметок)
-```
-
-### Telegram
-
-Дайджест `brain daily` целиком приходит в Telegram (своего бота заводишь через @BotFather), недельная рефлексия — короткой выжимкой. Настройки — в `~/brain/.env`: `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID`. Длинные тексты режутся по лимиту 4096 на несколько сообщений с нумерацией. Если Telegram недоступен — всё сохраняется локально, ошибка уходит в `~/brain/.logs/telegram.log`.
-
-```bash
-brain telegram test    # тестовое сообщение
-brain telegram listen  # запустить бота-слушателя (обычно его держит launchd)
-brain telegram status  # жив ли слушатель + последние строки лога
-brain daily --resend   # переслать последний дайджест (без повторного сбора)
-```
-
-#### Бот (двусторонний режим)
-
-`brain telegram listen` поднимает слушателя, который отвечает **только владельцу** (`TELEGRAM_CHAT_ID`). Держит его launchd `com.brain.telegram`; после правок кода процесс нужно перезапустить:
-
-```bash
-launchctl kickstart -k gui/$(id -u)/com.brain.telegram
-```
-
-Что умеет:
-
-- Кнопки меню: 📊 Дайджест · 💡 Идеи · 💬 Спросить · ✍️ Пост · 🌙 Dream · 📋 День.
-- Ссылка на видео в сообщении — добавит в базу и пришлёт выжимку.
-- Голосовое сообщение — расшифрует локально (Whisper) и ответит; при `/voice on` ответ приходит ещё и голосом.
-- `сделано 2` — закрыть задачу №2 из плана дня.
-- Реплай на черновик поста — применит правки; реплай на радар («коммент по теме 2») — напишет варианты комментария.
-- 👍/👎 под идеями и постами копятся в `~/brain/preferences.json` и учитываются в следующих предложениях.
-- Команды: `/tasks` `/status` `/lang ru|en` `/voice` `/reflect` `/menu` `/help`.
-
-Смещение обработанных апдейтов хранится в `~/brain/.tg_offset`, лог — `~/brain/.logs/telegram.log`.
-
-### Obsidian
-
-Vault открывается в Obsidian: `open "obsidian://open?path=$HOME/brain/vault"` (приложение установлено через `brew install --cask obsidian`).
-
-## Что работает само (launchd)
-
-| Задача | Когда | Что делает | Лог |
-| --- | --- | --- | --- |
-| `com.brain.daily` | ежедневно 06:30 | `brain daily` — подписки, источники, дайджест | `.logs/daily.log` |
-| `com.brain.discover` | ежедневно 12:00 | `brain discover` — разведчик по темам | `.logs/discover.log` |
-| `com.brain.reflect` | вс 07:00 | `brain reflect` — недельная рефлексия | `.logs/reflect.log` |
-| `com.brain.dream` | вс 07:30 | `brain dream` — предложения по профилю | `.logs/dream.log` |
-| `com.brain.post` | пт 07:00 | `brain post --weekly` — черновик поста | `.logs/post.log` |
-| `com.brain.telegram` | всегда (KeepAlive) | `brain telegram listen` — бот | `.logs/telegram.log` |
-
-Плисты лежат в `~/Library/LaunchAgents/`. Если новых материалов нет — `daily` ничего не делает.
-
-**Выключить / включить обратно** (на примере `com.brain.daily`, для остальных так же по имени):
-
-```bash
-launchctl bootout gui/$(id -u)/com.brain.daily
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.brain.daily.plist
-launchctl kickstart -k gui/$(id -u)/com.brain.telegram   # перезапустить бота после правок кода
-```
-
-## Структура проекта
+- **Notes** are plain Markdown with YAML frontmatter — the vault opens as an [Obsidian](https://obsidian.md) vault, and nothing locks your data in.
+- **Search** is cosine similarity over locally computed multilingual embeddings; no vector service, no data leaving the machine for retrieval.
+- **Budget** — subscriptions, the scout, and sources add at most 8 items per day (`MAX_ADDS_PER_DAY`), so a busy news week cannot run up your bill.
+- **Fetching is guarded** (`brain/net.py`): links coming from third-party feeds are restricted to `http(s)`, refused for local and private-network addresses, redirect-checked, and size-capped — feed content ends up in prompts and notes, so it is filtered on the way in.
+- **State is written atomically** (`brain/storage.py`): a crash mid-write leaves the previous version intact rather than a truncated file.
 
 ```
 ~/brain/
-├── vault/           # заметки (Markdown, совместимо с Obsidian)
-├── digest/          # утренние дайджесты
-├── dreams/          # сны + бэкапы профиля
-├── index.db         # поисковый индекс (SQLite + эмбеддинги)
-├── profile.md       # твой профиль — заполни для точных идей!
-├── tasks.md         # задачи секретаря (можно править руками)
-├── suggestions.md   # что разведчик предложил, но не добавил (6-7/10)
-├── sources.json     # arXiv / HN / блоги / Reddit / подкасты
-├── follows.json     # подписки на YouTube-каналы
-├── seen.json        # что уже оценивалось (дедуп)
-├── settings.json    # язык вывода, режим голоса, YouTube-аккаунт
-├── preferences.json # реакции 👍/👎 на идеи и посты
-├── .state.json      # состояние демонов и учёт расхода API
-├── .env             # ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
-├── .logs/           # логи launchd-задач и Telegram
-├── tests/           # тесты (pytest)
-└── brain/           # исходный код (Python)
+├── brain/           # source
+├── tests/           # pytest suite
+├── launchd/         # scheduling templates
+├── vault/           # your notes (gitignored)
+├── digest/ dreams/  # generated output (gitignored)
+├── index.db         # search index (gitignored)
+├── profile.md       # who you are (gitignored)
+└── .env             # secrets (gitignored)
 ```
 
-Все файлы состояния пишутся атомарно (`brain/storage.py`): если процесс убьют или машина уснёт посреди записи, останется целая прошлая версия, а не обрезанный файл.
-
-## Тесты
+## Tests
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m pytest
 ```
 
-Тесты изолированы: `tests/conftest.py` подменяет `BRAIN_HOME` на временную папку до импорта кода, так что реальный `~/brain` они не читают и не пишут. Сети и обращений к API в тестах нет — покрыта чистая логика: слаги и чанкование, формат заметки, разбор лент и дат, нарезка сообщений Telegram, `tasks.md`, настройки, проверка ссылок и атомарная запись.
+115 tests, no network and no API calls. `tests/conftest.py` swaps `BRAIN_HOME` for a temporary directory before the package is imported, so the suite never touches a real knowledge base.
 
-## Перенос на iOS (задел на будущее)
+## Contributing
 
-База — это просто Markdown + SQLite: обе части переносимы. Для iOS-приложения достаточно синхронизировать `vault/` (например, через iCloud Drive) и пересобрать индекс на устройстве или на сервере.
+Issues and pull requests are welcome. Two house rules: no personal data in the code — anything about a specific user belongs in `profile.md` — and new logic comes with a test that does not need the network.
+
+## License
+
+[MIT](LICENSE) © Tygran Nushykian
