@@ -1,0 +1,32 @@
+[project]
+name = "brain"
+version = "0.1.0"
+description = "Личный агент-мозг: собирает знания из видео и подкастов, помогает генерировать идеи"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.40",
+    "python-dotenv>=1.0",
+    "youtube-transcript-api>=1.0",
+    "yt-dlp>=2025.1.1",
+    "faster-whisper>=1.0",
+    "sentence-transformers>=3.0",
+    "numpy",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+brain = "brain.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["brain"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

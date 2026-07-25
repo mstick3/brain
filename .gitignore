@@ -1,0 +1,79 @@
+# ─────────────────────────────────────────────────────────────
+# Секреты
+# ─────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ─────────────────────────────────────────────────────────────
+# Личные данные владельца: база знаний, профиль, состояние
+# ─────────────────────────────────────────────────────────────
+vault/
+digest/
+dreams/
+imports/
+drafts/
+profile.md
+voice.md
+tasks.md
+suggestions.md
+youtube_audit.md
+index.db
+index.db-journal
+index.db-wal
+index.db-shm
+
+# Состояние демонов и накопленные данные
+.state.json
+seen.json
+follows.json
+queue.json
+topics.json
+watchlist.json
+preferences.json
+sources.json
+settings.json
+.tg_offset
+.distill_result.json
+.yt_audit.json
+
+# Куки YouTube-аккаунта
+.yt-cookies.txt
+cookies.txt
+
+# Логи
+.logs/
+*.log
+
+# Разовые личные скрипты обслуживания (содержат имена каналов и локальные пути).
+# Исключение — помощник настройки Telegram, он общий.
+scripts/*
+!scripts/tg_get_chat_id.py
+
+# ─────────────────────────────────────────────────────────────
+# Python и окружение
+# ─────────────────────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# ─────────────────────────────────────────────────────────────
+# macOS и редакторы
+# ─────────────────────────────────────────────────────────────
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Инструменты ассистентов
+.claude/
+CLAUDE.md
